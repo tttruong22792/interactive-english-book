@@ -508,3 +508,10 @@ body.p80book-open #app{visibility:hidden!important;pointer-events:none!important
 @media(prefers-reduced-motion:reduce){
  .p80book *{scroll-behavior:auto!important;transition:none!important}
 }
+
+@media (min-width: 960px) {
+  .p80book.p80-mode-study .p80row,
+  .p80book.p80-mode-study .p80tablehead {
+    grid-template-columns: 54px minmax(0, 3fr) minmax(135px, 1fr);
+  }
+}

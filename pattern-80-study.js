@@ -69,10 +69,10 @@ function normalize(text){
 }
 function row(item){
  const n=item.n,study=state.mode==="study",expandedNow=expanded.has(n);
- return '<article class="p80row'+(expandedNow?" is-expanded":"")+'" data-row="'+n+'">'+
+ return '<article class="p80row'+(!study&&expandedNow?" is-expanded":"")+'" data-row="'+n+'">'+
   '<div class="p80number"><span class="p80number-label">CÂU '+String(n).padStart(2,"0")+'</span>'+mastery(n)+'</div>'+
-  '<div class="p80pattern"><small>MẪU CÂU</small><strong>'+cssEscape(item.pattern)+'</strong>'+
-  '<span>'+cssEscape(item.meaning||"")+'</span></div>'+
+  (study?"":'<div class="p80pattern"><small>MẪU CÂU</small><strong>'+cssEscape(item.pattern)+'</strong>'+
+  '<span>'+cssEscape(item.meaning||"")+'</span></div>')+
   '<div class="p80main">'+(study?
     '<div class="p80prompt"><small>NGHĨA TIẾNG VIỆT</small><b>'+cssEscape(item.vi)+'</b></div>'+
     '<div class="p80entry">'+listenButton(n)+
@@ -87,10 +87,10 @@ function row(item){
   '<div class="p80meaning">'+(study?'<span class="p80study-guide">Tự viết câu tiếng Anh từ nghĩa tiếng Việt. Nhấn Enter để kiểm tra.</span>':
     state.showVi?'<small>NGHĨA CÂU</small><span>'+cssEscape(item.vi)+'</span>':
       '<span class="p80masked">Nghĩa tiếng Việt đang ẩn</span>')+'</div>'+
-  '<div class="p80action"><button type="button" data-more="'+n+'" aria-expanded="'+expandedNow+'">'+
+  (study?"":'<div class="p80action"><button type="button" data-more="'+n+'" aria-expanded="'+expandedNow+'">'+
   (expandedNow?"Thu gọn ⌃":"Xem thêm ⌄")+'</button></div>'+
   '<div class="p80details" data-details="'+n+'" '+(expandedNow?"":"hidden")+'><b>CÁCH DÙNG MẪU CÂU</b><p>'+
-  cssEscape(item.tip||"Cấu trúc thường dùng trong giao tiếp hằng ngày.")+'</p></div>'+
+  cssEscape(item.tip||"Cấu trúc thường dùng trong giao tiếp hằng ngày.")+'</p></div>')+
   '</article>';
 }
 function header(){
@@ -131,9 +131,9 @@ function render(){
    '<span class="p80stepflag">TRANG '+state.page+'</span>'+
    '<strong>'+(rows[0].n)+'–'+rows.at(-1).n+'</strong></div>'+
    '<span class="p80page-subtitle">80 MẪU · MỖI MẪU MỘT CÂU</span></div>'+
-  '<div class="p80tablehead" aria-hidden="true"><span>NO.</span><span>MẪU CÂU</span>'+
+  '<div class="p80tablehead" aria-hidden="true"><span>NO.</span>'+(state.mode==="study"?"":'<span>MẪU CÂU</span>')+
    '<span>'+(state.mode==="study"?"LUYỆN VIẾT TIẾNG ANH":"CÂU TIẾNG ANH")+'</span>'+
-   '<span>NGHĨA / HƯỚNG DẪN</span><span>THÔNG TIN</span></div>'+
+   '<span>NGHĨA / HƯỚNG DẪN</span>'+(state.mode==="study"?"":'<span>THÔNG TIN</span>')+'</div>'+
   '<div class="p80rows">'+rows.map(row).join('')+'</div>'+
   '<div class="p80book-end">Lượt 1 · nguồn: bộ 80 mẫu câu đang học · '+rows.length+' câu / trang</div>'+
   '</div></main>'+
@@ -209,18 +209,14 @@ function showPopup(button,type,n){
  const panel=document.createElement("section");
  panel.className="p80popup p80popup-"+type;
  panel.setAttribute("role","region");
- panel.setAttribute("aria-label",type==="hint"?"Gợi ý cấu trúc mẫu "+n:
+ panel.setAttribute("aria-label",type==="hint"?"Gợi ý câu "+n:
   type==="answer"?"Đáp án mẫu "+n:"Chi tiết mẫu "+n);
  if(type==="hint"){
   helped.add(n);
-  panel.innerHTML='<div class="p80popup-head"><b>GỢI Ý CẤU TRÚC · CÂU '+n+'</b>'+
+  panel.innerHTML='<div class="p80popup-head"><b>GỢI Ý · CÂU '+n+'</b>'+
    '<button type="button" data-popup-close aria-label="Đóng">×</button></div>'+
-   '<h2>'+cssEscape(entry.pattern)+'</h2><p>'+cssEscape(entry.tip||"Dùng cấu trúc này trong giao tiếp.")+'</p>'+
-   '<div class="p80formula"><b>CÔNG THỨC</b><strong>'+cssEscape(entry.pattern)+'</strong>'+
-    '<small>'+cssEscape(entry.meaning)+'</small></div>'+
-   '<div class="p80analysis"><b>PHÂN TÍCH CÂU ĐANG HỌC</b><p>'+cssEscape(hint.context)+'</p></div>'+
-   '<div class="p80pitfall"><b>LỖI DỄ MẮC</b><p>'+cssEscape(hint.pitfall)+'</p></div>'+
-   '<small class="p80popup-note">Chỉ hướng dẫn cấu trúc · không hiện đáp án · tính là có hỗ trợ</small>';
+   '<h2>'+cssEscape(entry.vi)+'</h2>'+
+   '<div class="p80analysis"><p>'+cssEscape(hint.context)+'</p></div>';
  }else if(type==="answer"){
   helped.add(n);
   panel.innerHTML='<div class="p80popup-head"><b>ĐÁP ÁN CÂU '+n+'</b>'+
