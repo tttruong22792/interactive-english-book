@@ -515,3 +515,9 @@ body.p80book-open #app{visibility:hidden!important;pointer-events:none!important
     grid-template-columns: 54px minmax(0, 3fr) minmax(135px, 1fr);
   }
 }
+
+.p80book .p80formula > strong + strong {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #e6d5b2;
+}

@@ -23,8 +23,13 @@ for(let i=0;i<80;i++){
  assert.equal(data.items[i].n,i+1,"Sequential original patterns");
  assert.equal(hints[i].n,i+1,"Sequential sourced grammar hints");
  assert.ok(hints[i].context.length>=60,"Rich structural reasoning for "+(i+1));
- const fullEnglish=data.items[i].en.toLowerCase();
- assert.ok(!hints[i].context.toLowerCase().includes(fullEnglish),
+ const h=hints[i];
+ assert.equal(h.formulas.length,2);
+ const sections=[h.title,h.rule,...h.formulas,h.context,h.pitfall];
+ assert.ok(sections.every(text=>typeof text==="string" && text.trim()));
+ const normalize=text=>text.toLowerCase().replace(/[’‘]/g,"'").replace(/[.!?]/g,"").trim();
+ const fullEnglish=normalize(data.items[i].en);
+ assert.ok(sections.every(text=>!normalize(text).includes(fullEnglish)),
    "Grammar hint cannot reveal full answer "+(i+1));
 }
 assert.equal(data.items[0].pattern,"I’d like to…");

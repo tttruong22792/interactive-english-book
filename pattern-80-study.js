@@ -213,10 +213,13 @@ function showPopup(button,type,n){
   type==="answer"?"Đáp án mẫu "+n:"Chi tiết mẫu "+n);
  if(type==="hint"){
   helped.add(n);
-  panel.innerHTML='<div class="p80popup-head"><b>GỢI Ý · CÂU '+n+'</b>'+
+  panel.innerHTML='<div class="p80popup-head"><b>GỢI Ý CẤU TRÚC · CÂU '+n+'</b>'+
    '<button type="button" data-popup-close aria-label="Đóng">×</button></div>'+
-   '<h2>'+cssEscape(entry.vi)+'</h2>'+
-   '<div class="p80analysis"><p>'+cssEscape(hint.context)+'</p></div>';
+   '<h2>'+cssEscape(hint.title)+'</h2><p>'+cssEscape(hint.rule)+'</p>'+
+   '<div class="p80formula">'+hint.formulas.map(line=>'<strong>'+cssEscape(line)+'</strong>').join('')+'</div>'+
+   '<div class="p80analysis"><b>PHÂN TÍCH CÂU ĐANG HỌC</b><p>'+cssEscape(hint.context)+'</p></div>'+
+   '<div class="p80pitfall"><b>LỖI DỄ MẮC</b><p>'+cssEscape(hint.pitfall)+'</p></div>'+
+   '<small class="p80popup-note">Chỉ hướng dẫn cấu trúc · không hiện đáp án · tính là có hỗ trợ</small>';
  }else if(type==="answer"){
   helped.add(n);
   panel.innerHTML='<div class="p80popup-head"><b>ĐÁP ÁN CÂU '+n+'</b>'+
