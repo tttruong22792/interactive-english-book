@@ -15,7 +15,8 @@ const items=DATA.items, hints=new Map(HINTS.map(h=>[h.n,h]));
 const $=(s,el)=>el?.querySelector(s);
 let root=null,trigger=null,observer=null,player=null,playbackEpoch=0;
 let playing=false,preparing=false,needsTap=false,cloudRevision=-1;
-const helped=new Set(),expanded=new Set();
+const helped=new Set();
+let reference=null;
 const srs=global.Book2100SRS?.createStore?.({key:SRS_KEY})||null;
 const state={page:1,mode:"read",showEn:true,showVi:true};
 try{
@@ -68,8 +69,8 @@ function normalize(text){
   .replace(/[.,!?;:。！？]+$/g,"").replace(/\s+/g," ").trim();
 }
 function row(item){
- const n=item.n,study=state.mode==="study",expandedNow=expanded.has(n);
- return '<article class="p80row'+(!study&&expandedNow?" is-expanded":"")+'" data-row="'+n+'">'+
+ const n=item.n,study=state.mode==="study";
+ return '<article class="p80row" data-row="'+n+'">'+
   '<div class="p80number"><span class="p80number-label">CÂU '+String(n).padStart(2,"0")+'</span>'+mastery(n)+'</div>'+
   (study?"":'<div class="p80pattern"><small>MẪU CÂU</small><strong>'+cssEscape(item.pattern)+'</strong>'+
   '<span>'+cssEscape(item.meaning||"")+'</span></div>')+
@@ -87,10 +88,7 @@ function row(item){
   '<div class="p80meaning">'+(study?'<span class="p80study-guide">Tự viết câu tiếng Anh từ nghĩa tiếng Việt. Nhấn Enter để kiểm tra.</span>':
     state.showVi?'<small>NGHĨA CÂU</small><span>'+cssEscape(item.vi)+'</span>':
       '<span class="p80masked">Nghĩa tiếng Việt đang ẩn</span>')+'</div>'+
-  (study?"":'<div class="p80action"><button type="button" data-more="'+n+'" aria-expanded="'+expandedNow+'">'+
-  (expandedNow?"Thu gọn ⌃":"Xem thêm ⌄")+'</button></div>'+
-  '<div class="p80details" data-details="'+n+'" '+(expandedNow?"":"hidden")+'><b>CÁCH DÙNG MẪU CÂU</b><p>'+
-  cssEscape(item.tip||"Cấu trúc thường dùng trong giao tiếp hằng ngày.")+'</p></div>')+
+  (study?"":'<div class="p80action"><button type="button" data-more="'+n+'" aria-label="Xem thêm mẫu câu '+n+'">Xem thêm ↗</button></div>')+
   '</article>';
 }
 function header(){
@@ -226,11 +224,6 @@ function showPopup(button,type,n){
    '<button type="button" data-popup-close aria-label="Đóng">×</button></div>'+
    '<strong class="p80answer-text" lang="en">'+cssEscape(entry.en)+'</strong>'+
    '<small class="p80popup-note">Đã xem đáp án · không tính là đã thuộc</small>';
- }else if(type==="more"){
-  panel.innerHTML='<div class="p80popup-head"><b>MẪU '+n+' · GIẢI THÍCH</b>'+
-   '<button type="button" data-popup-close aria-label="Đóng">×</button></div>'+
-   '<h2>'+cssEscape(entry.pattern)+'</h2>'+
-   '<p>'+cssEscape(entry.tip||"Cấu trúc thường gặp trong đời sống.")+'</p>';
  }else if(type==="mastery"){
   const rec=record(n);
   panel.innerHTML='<div class="p80popup-head"><b>ĐỘ THÀNH THẠO · MẪU '+n+'</b>'+
@@ -244,18 +237,59 @@ function showPopup(button,type,n){
  if(type==="hint"||type==="answer")button.setAttribute("aria-pressed","true");
  placePopup(button,panel);
 }
-function toggleMore(n,button){
- if(global.matchMedia?.("(min-width: 960px)")?.matches){
-  showPopup(button,"more",n);return;
+function endReference(resume){
+ const visit=reference;
+ reference=null;
+ visit.back.remove();
+ document.body.classList.remove("p80-reference-open");
+ if(!resume)return;
+ root.hidden=false;
+ document.body.classList.add("p80book-open");
+ document.documentElement.classList.add("p80book-open");
+ viewportChange();
+ visit.scroll.scrollTop=visit.offset;
+ visit.button.focus({preventScroll:true});
+ syncStatus();updateStats();
+}
+function openReference(n,button){
+ if(reference)return;
+ const back=document.createElement("button");
+ back.type="button";back.className="icon-button p80-reference-back";
+ back.textContent="×";
+ back.setAttribute("aria-label","Đóng bài mẫu và quay lại câu "+n);
+ back.title="Quay lại câu "+n;
+ document.querySelector(".topbar-left").prepend(back);
+ const scroll=$(".p80scroll",root);
+ reference={button,back,scroll,offset:scroll.scrollTop,origin:global.location.hash,
+  lesson:"#lesson/"+n,token:Date.now(),depth:0};
+ back.onclick=()=>{
+  if(reference.depth)global.history.go(-reference.depth);
+  else endReference(true);
+ };
+ stopLoop();closePopup();global.AITTS?.stop?.();global.speechSynthesis?.cancel();
+ root.hidden=true;
+ document.body.classList.remove("p80book-open");
+ document.documentElement.classList.remove("p80book-open");
+ document.body.classList.add("p80-reference-open");
+ global.location.hash=reference.lesson;
+ back.focus({preventScroll:true});
+}
+function onRouteChange(){
+ if(!reference){
+  if(root&&!root.hidden)close();
+  return;
  }
- const opening=!expanded.has(n);
- if(opening)expanded.add(n);else expanded.delete(n);
- const card=button.closest(".p80row");
- card?.classList.toggle("is-expanded",opening);
- const details=$('[data-details="'+n+'"]',card);
- if(details)details.hidden=!opening;
- button.textContent=opening?"Thu gọn ⌃":"Xem thêm ⌄";
- button.setAttribute("aria-expanded",opening?"true":"false");
+ const visit=reference,hash=global.location.hash;
+ if(hash===visit.origin){endReference(true);return;}
+ if(hash!==visit.lesson&&!hash.startsWith(visit.lesson+"/")){
+  endReference(false);return;
+ }
+ const entry=global.history.state;
+ if(entry?.p80Visit===visit.token)visit.depth=entry.p80Depth;
+ else{
+  visit.depth++;
+  global.history.replaceState({...entry,p80Visit:visit.token,p80Depth:visit.depth},"");
+ }
 }
 function feedback(n,result){
  const input=$('[data-entry="'+n+'"]',root),check=$('[data-check="'+n+'"]',root);
@@ -450,7 +484,7 @@ function onClick(event){
  if(b.hasAttribute("data-listen")){void speak(Number(b.dataset.listen));return;}
  if(b.hasAttribute("data-hint")){showPopup(b,"hint",Number(b.dataset.hint));return;}
  if(b.hasAttribute("data-answer")){showPopup(b,"answer",Number(b.dataset.answer));return;}
- if(b.hasAttribute("data-more")){toggleMore(Number(b.dataset.more),b);return;}
+ if(b.hasAttribute("data-more")){openReference(Number(b.dataset.more),b);return;}
  if(b.hasAttribute("data-mastery")){showPopup(b,"mastery",Number(b.dataset.mastery));return;}
  if(b.hasAttribute("data-mark-weak")){
   srs?.markDue(Number(b.dataset.markWeak),"sentence");closePopup();updateStats();return;
@@ -546,7 +580,7 @@ document.addEventListener("keydown",event=>{
  if(event.key==="Escape"&&root&&!root.hidden &&!event.target.closest("#pattern80BookRoot"))
   onKey(event);
 });
-global.addEventListener("hashchange",()=>{if(root&&!root.hidden)close();});
+global.addEventListener("hashchange",onRouteChange);
 if(srs&&global.Pattern80CloudSync)global.Pattern80CloudSync.connect(srs,cloudChange);
 global.Pattern80Book={open,close,getData:()=>DATA,getPage:()=>state.page,getMode:()=>state.mode,
  getProgress:()=>counts(),getSyncStatus:()=>global.Pattern80CloudSync?.status?.()||null};

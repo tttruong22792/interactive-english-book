@@ -96,7 +96,7 @@ const window={PATTERN80_ROUND1:data,PATTERN80_HINTS:hints,localStorage:storage,
   ready(){return true;},create(){return null;},prepare(){return Promise.resolve("https://audio.test/test.mp3");}
  },
  AITTS:{speak(s){playSentence.push(s);return Promise.resolve();},stop(){}},
- addEventListener(){},innerWidth:390,innerHeight:820,
+ addEventListener(name,fn){if(name==="hashchange")this.onTestRoute=fn;},innerWidth:390,innerHeight:820,
  matchMedia(){return {matches:false}},
  location:{hash:"#home"}
 };
@@ -123,6 +123,31 @@ assert.ok(root.innerHTML.includes('data-review'),"Review-due counter");
 assert.equal(window.Pattern80Book.getMode(),"read");
 assert.equal(window.Pattern80Book.getPage(),1);
 assert.equal(window.Pattern80Book.getProgress().done,2,"Progress persists under the independent pattern80 SRS key");
+// Follow the same entry point as the card and return from a nested lesson page.
+let returnButton, focused=false, historyDistance;
+const bookScroll={scrollTop:427};
+const queryDocument=document.querySelector.bind(document),queryRoot=root.querySelector.bind(root);
+const createElement=document.createElement.bind(document);
+document.querySelector=selector=>selector===".topbar-left"?{prepend(b){returnButton=b;}}:queryDocument(selector);
+document.createElement=tag=>tag==="button"?{setAttribute(){},focus(){},remove(){}}:createElement(tag);
+root.querySelector=selector=>selector===".p80scroll"?bookScroll:queryRoot(selector);
+window.history={state:null,replaceState(value){this.state=value;},go(distance){historyDistance=distance;}};
+const more={dataset:{more:"5"},hasAttribute:key=>key==="data-more",focus(){focused=true;}};
+root.handlers.click({target:{closest:()=>more}});
+assert.equal(window.location.hash,"#lesson/5");
+assert.ok(root.hidden);
+context.window.onTestRoute();
+window.location.hash="#lesson/5/sentences";
+window.history.state=null;
+context.window.onTestRoute();
+returnButton.onclick();
+assert.equal(historyDistance,-2);
+bookScroll.scrollTop=0;
+window.location.hash="#home";
+context.window.onTestRoute();
+assert.equal(root.hidden,false);
+assert.equal(bookScroll.scrollTop,427);
+assert.ok(focused);
 // Read vs practice have DIFFERENT content visibility and active input.
 const clickButton={dataset:{mode:"study"},hasAttribute:key=>key==="data-mode"};
 root.handlers.click({target:{closest:()=>clickButton}});

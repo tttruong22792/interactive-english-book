@@ -521,3 +521,6 @@ body.p80book-open #app{visibility:hidden!important;pointer-events:none!important
   padding-top: 8px;
   border-top: 1px solid #e6d5b2;
 }
+
+body.p80-reference-open #menuBtn{display:none}
+.topbar .p80-reference-back{display:inline-grid;place-items:center;flex:none;font-size:24px;line-height:1}
