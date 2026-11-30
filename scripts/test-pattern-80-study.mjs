@@ -19,23 +19,18 @@ const data=win.PATTERN80_ROUND1,hints=win.PATTERN80_HINTS;
 assert.equal(data.items.length,80,"Lượt 1 must contain 80 structures");
 assert.equal(hints.length,80,"One deep grammar hint per original structure");
 assert.equal(new Set(hints.map(h=>h.context)).size,80);
-assert.equal(new Set(hints.map(h=>h.pitfall)).size,80);
 for(let i=0;i<80;i++){
  assert.equal(data.items[i].n,i+1,"Sequential original patterns");
  assert.equal(hints[i].n,i+1,"Sequential sourced grammar hints");
  assert.ok(hints[i].context.length>=60,"Rich structural reasoning for "+(i+1));
- assert.ok(hints[i].pitfall.length>=55,"Concrete error for "+(i+1));
  const fullEnglish=data.items[i].en.toLowerCase();
- assert.ok(![hints[i].context,hints[i].pitfall].join(" ").toLowerCase().includes(fullEnglish),
+ assert.ok(!hints[i].context.toLowerCase().includes(fullEnglish),
    "Grammar hint cannot reveal full answer "+(i+1));
 }
 assert.equal(data.items[0].pattern,"I’d like to…");
 assert.equal(data.items[79].pattern,"As far as I know,…");
-assert.match(hints[8].pitfall,/V-ing/,"Look forward to must contrast -ing");
-assert.match(hints[27].pitfall,/V-ing/,"Would you mind requires gerund");
-assert.match(hints[41].pitfall,/V-ing/,"Be used to requires gerund");
-assert.match(hints[54].pitfall,/will/,"As soon as future time clause advice");
-assert.match(hints[77].context,/There is no need to/);
+assert.match(hints[70].context,/help … out/);
+assert.match(hints[71].context,/keep … waiting/);
 
 const srsWindow={};
 const storage={items:{},getItem(k){return this.items[k]||null;},
@@ -128,6 +123,7 @@ const clickButton={dataset:{mode:"study"},hasAttribute:key=>key==="data-mode"};
 root.handlers.click({target:{closest:()=>clickButton}});
 assert.equal(window.Pattern80Book.getMode(),"study");
 assert.match(root.innerHTML,/NGHĨA TIẾNG VIỆT/);
+assert.doesNotMatch(root.innerHTML,/class="p80pattern"|CÁCH DÙNG MẪU CÂU/);
 assert.match(root.innerHTML,/Nhập câu tiếng Anh/);
 assert.match(root.innerHTML,/data-hint="1"/);
 assert.match(root.innerHTML,/data-answer="1"/);
