@@ -12,7 +12,121 @@ let root, trigger, opened=false, tab="read", listing=false, week=1, active=-1, e
 const urls=new Map();
 const done=n=>checks.every((_,i)=>records[n]?.[i]===true);
 const totalDone=()=>D.lessons.filter(l=>done(l.day)).length;
-function save(){try{localStorage.setItem(KEY,JSON.stringify({day,mode,speed,loop,records}));}catch(_){message="Không lưu được tiến độ trên thiết bị này.";}}
+// Account-isolated per-field snapshots. A stale device cannot overwrite a
+// newer change to the same field, and unrelated checkboxes merge independently.
+const CLOUD_TABLE="language_studio_daily120_state", CLOUD_KEY=KEY+":cloud:", CLAIM=KEY+":claimed";
+let owner="guest", fields={}, pending={}, cloudReady=false, busy=false, cloudError="", cloudAt=0, timer, authGeneration=0;
+function readLocal(k){try{return JSON.parse(localStorage.getItem(k)||"null");}catch(_){return null;}}
+function writeLocal(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true;}catch(_){cloudError="Không lưu được trên thiết bị";return false;}}
+function loadOwner(id){const x=readLocal(CLOUD_KEY+id)||{};return {fields:x.fields||{},pending:x.pending||{}};}
+function persistCloud(){writeLocal(CLOUD_KEY+owner,{fields,pending});}
+function validField(k,v){
+ if(k==="day")return Number.isInteger(v)&&v>=1&&v<=120;
+ if(k==="mode")return ["both","en","vi"].includes(v);
+ if(k==="speed")return [.6,.7,.8,.9,1].includes(v);
+ if(k==="loop")return typeof v==="boolean";
+ return /^check:([1-9]|[1-9][0-9]|1[01][0-9]|120):[0-2]$/.test(k)&&typeof v==="boolean";
+}
+function newer(a,b){return !b||a.changed_at>b.changed_at||(a.changed_at===b.changed_at&&a.event_id>b.event_id);}
+function row(k,v,baseline=false){
+ return {field:k,value:v,changed_at:baseline?0:Math.max(Date.now(),(fields[k]?.changed_at||0)+1),event_id:crypto.randomUUID()};
+}
+function put(k,v,baseline=false){
+ if(!validField(k,v)||fields[k]?.value===v)return;
+ const r=row(k,v,baseline);fields[k]=r;pending[k]=r;
+}
+function applyFields(resetDay=false){
+ const before=JSON.stringify({day,mode,speed,loop,records});
+ if(resetDay||!opened)day=fields.day?.value||1;
+ mode=fields.mode?.value||"both";speed=fields.speed?.value||.8;loop=fields.loop?.value!==false;
+ const next={};for(const [k,r] of Object.entries(fields)){
+  if(!k.startsWith("check:")||!validField(k,r.value))continue;
+  const [,n,i]=k.split(":");(next[n]||(next[n]=[false,false,false]))[Number(i)]=r.value;
+ }
+ records=next;
+ if(resetDay){stop();week=Math.ceil(day/7);tab="read";listing=false;}
+ else if(session){session.setLoop(loop);session.setRate(speed);}
+ if(opened&&(before!==JSON.stringify({day,mode,speed,loop,records})||resetDay))render(true);
+ updateCloudLabel();
+}
+function updateCloudLabel(){
+ const el=root?.querySelector(".dr120-cloud");
+ if(el)el.textContent=!cloudReady?"Đang kiểm tra tài khoản…":owner==="guest"?"Lưu trên thiết bị · Đăng nhập để đồng bộ":cloudError?"Chưa đồng bộ · "+cloudError:busy?"Đang đồng bộ…":Object.keys(pending).length?"Chờ đồng bộ":cloudAt?"Đã đồng bộ Supabase":"Đang kết nối Supabase";
+}
+function save(...keys){
+ for(const k of keys){
+  if(k==="checks"){for(let i=0;i<3;i++)put("check:"+day+":"+i,records[day]?.[i]===true);}
+  else if(k.startsWith("check:")){const [,n,i]=k.split(":");put(k,records[n]?.[Number(i)]===true);}
+  else put(k,{day,mode,speed,loop}[k]);
+ }
+ persistCloud();updateCloudLabel();queueCloud();
+}
+function mergeRemote(rows){
+ for(const r of rows||[]){
+  if(!validField(r.field,r.value)||!Number.isSafeInteger(r.changed_at)||typeof r.event_id!=="string")continue;
+  if(newer(r,fields[r.field]))fields[r.field]=r;
+  if(pending[r.field]&&!newer(pending[r.field],r))delete pending[r.field];
+ }
+ persistCloud();applyFields();
+}
+async function syncCloud(){
+ if(owner==="guest"||busy)return;
+ const id=owner,gen=authGeneration;
+ const current=()=>owner===id&&authGeneration===gen&&window.VocabCloudSync?.status()?.userId===id;
+ if(!current())return;
+ busy=true;cloudError="";updateCloudLabel();
+ try{
+  const client=await window.VocabCloudSync.getClient();if(!current())return;
+  const cols="field,value,changed_at,event_id";
+  const res=await client.from(CLOUD_TABLE).select(cols).eq("user_id",id);
+  if(!current())return;if(res.error)throw res.error;mergeRemote(res.data);
+  const batch=Object.values(pending).map(r=>({...r,user_id:id}));
+  if(batch.length){
+   const result=await client.from(CLOUD_TABLE).upsert(batch,{onConflict:"user_id,field"}).select(cols);
+   if(!current())return;if(result.error)throw result.error;mergeRemote(result.data);
+  }
+  cloudAt=Date.now();
+ }catch(e){if(current())cloudError="Sẽ thử lại khi có mạng";}
+ finally{busy=false;updateCloudLabel();if(owner!=="guest"&&(!cloudError&&Object.keys(pending).length||gen!==authGeneration))queueCloud();}
+}
+function queueCloud(){clearTimeout(timer);if(owner!=="guest")timer=setTimeout(syncCloud,350);}
+function switchCloud(info){
+ const id=info?.signedIn&&info.userId?String(info.userId):"guest";
+ cloudReady=true;
+ if(owner!==id){
+  const prev=owner,oldFields=fields;persistCloud();authGeneration++;owner=id;
+  ({fields,pending}=loadOwner(id));
+  if(prev==="guest"&&id!=="guest"&&!readLocal(CLAIM)){
+   // Legacy/local progress imports once; baseline values yield to remote changes.
+   for(const [k,r] of Object.entries(oldFields))if(newer(r,fields[k])){fields[k]=r;pending[k]=r;}
+   persistCloud();writeLocal(CLAIM,id);writeLocal(CLOUD_KEY+"guest",{fields:{},pending:{}});
+   try{localStorage.removeItem(KEY);}catch(_){}
+  }
+  cloudAt=0;cloudError="";applyFields(true);
+ }
+ updateCloudLabel();queueCloud();
+}
+function startCloud(){
+ ({fields,pending}=loadOwner("guest"));
+ // Restore previous standalone progress without inventing completed checks.
+ if(!Object.keys(fields).length&&!readLocal(CLAIM)){
+  for(const k of ["day","mode","speed","loop"])if(validField(k,saved[k]))put(k,saved[k],true);
+  for(const [n,a] of Object.entries(saved.records||{}))for(let i=0;i<3;i++)if(a?.[i]===true)put("check:"+n+":"+i,true,true);
+  persistCloud();
+ }
+ applyFields(true);
+ const boot=()=>{
+  const auth=window.VocabCloudSync;
+  if(!auth?.init){setTimeout(boot,500);return;}
+  auth.onChange(e=>{if(["ready","auth","password-recovery"].includes(e.type))switchCloud(e.status);});
+  auth.init().then(()=>switchCloud(auth.status())).catch(()=>{cloudReady=true;updateCloudLabel();});
+ };
+ boot();
+ window.addEventListener("online",queueCloud);window.addEventListener("focus",queueCloud);
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)queueCloud();});
+ setInterval(()=>{if(!document.hidden)queueCloud();},15000);
+}
+
 const svg=(name)=>'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+({play:'<path d="m8 5 13 7-13 7z"/>',pause:'<path d="M9 5v14M15 5v14"/>',volume:'<path d="M3 9v6h4l5 4V5L7 9zM16 9a4 4 0 0 1 0 6M19 5a9 9 0 0 1 0 14"/>',repeat:'<path d="m17 2 4 4-4 4M3 11V8a2 2 0 0 1 2-2h16M7 22l-4-4 4-4M21 13v3a2 2 0 0 1-2 2H3"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',next:'<path d="m9 18 6-6-6-6"/>',prev:'<path d="m15 18-6-6 6-6"/>',book:'<path d="M12 6C9 3 5 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-3-1-7-1-10 2v15"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',check:'<path d="m5 12 4 4L19 6"/>',stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>'}[name]||"")+'</svg>';
 const btn=(a,content,cls="",attrs="")=>'<button type="button" class="'+cls+'" data-dr="'+a+'" '+attrs+'>'+content+'</button>';
 const speakBtn=(a,label)=>btn(a,svg("volume"),"dr120-icon",'aria-label="'+esc(label)+'" title="'+esc(label)+'"');
@@ -88,10 +202,10 @@ function render(keep=false){
    footer='<div class="dr120-player">'+btn("play",svg("play")+"Nghe cả bài","dr120-primary")+btn("stop",svg("stop"),"dr120-icon",'aria-label="Dừng phát" title="Dừng phát"')+btn("loop",svg("repeat"),"dr120-icon"+(loop?" selected":""),'aria-pressed="'+loop+'" aria-label="Lặp câu hoặc cả bài đang nghe" title="Lặp câu hoặc cả bài đang nghe"')+'<select data-speed aria-label="Tốc độ đọc">'+[.6,.7,.8,.9,1].map(n=>'<option value="'+n+'" '+(speed===n?"selected":"")+'>'+n.toFixed(1)+'×</option>').join("")+'</select></div><div class="dr120-status" role="status"></div><div class="dr120-bottom">'+btn("prev",svg("prev"),"dr120-icon",day===1?'disabled aria-label="Ngày trước"':'aria-label="Ngày trước"')+btn("complete",done(day)?svg("check")+"Đã hoàn thành":"Hoàn thành ngày "+day,"dr120-complete"+(done(day)?" finished":""),'aria-pressed="'+done(day)+'"')+btn("next",svg("next"),"dr120-icon",'aria-label="Ngày tiếp"')+'</div>';
   }
  }
- root.innerHTML='<header class="dr120-top">'+btn("close",svg("close"),"dr120-icon",'aria-label="Đóng"')+'<div><strong>120 Days of English</strong><small>'+totalDone()+' / 120 ngày hoàn thành</small></div>'+btn("list",svg("list"),"dr120-icon",'aria-label="Danh sách ngày"')+'</header><div class="dr120-scroll"><main class="dr120-content">'+body+'</main></div><footer class="dr120-footer">'+footer+'</footer>';
- root.querySelector(".dr120-scroll").scrollTop=y;updateAudio();
+ root.innerHTML='<header class="dr120-top">'+btn("close",svg("close"),"dr120-icon",'aria-label="Đóng"')+'<div><strong>120 Days of English</strong><small>'+totalDone()+' / 120 ngày hoàn thành</small><small class="dr120-cloud" role="status"></small></div>'+btn("list",svg("list"),"dr120-icon",'aria-label="Danh sách ngày"')+'</header><div class="dr120-scroll"><main class="dr120-content">'+body+'</main></div><footer class="dr120-footer">'+footer+'</footer>';
+ root.querySelector(".dr120-scroll").scrollTop=y;updateAudio();updateCloudLabel();
 }
-function navigate(n){if(n<1||n>D.topics.length)return;stop();day=n;week=Math.ceil(day/7);tab="read";listing=false;save();render();}
+function navigate(n){if(n<1||n>D.topics.length)return;stop();day=n;week=Math.ceil(day/7);tab="read";listing=false;save("day");render();}
 function onClick(e){
  const b=e.target.closest("[data-dr]");if(!b||!root.contains(b))return;
  const [a,v]=b.dataset.dr.split(":"),l=lessons.get(day),i=Number(v);
@@ -102,22 +216,22 @@ function onClick(e){
  if(a==="day")return navigate(i);
  if(a==="prev"||a==="next")return navigate(day+(a==="next"?1:-1));
  if(a==="tab"){tab=v;return render();}
- if(a==="mode"){mode=v;save();return render(true);}
+ if(a==="mode"){mode=v;save("mode");return render(true);}
  if(a==="play")return wholePlay();
  if(a==="stop")return stop();
- if(a==="loop"){loop=!loop;session?.setLoop(loop);save();return render(true);}
- if(a==="complete"&&l){records[day]=done(day)?[false,false,false]:[true,true,true];save();return render(true);}
+ if(a==="loop"){loop=!loop;session?.setLoop(loop);save("loop");return render(true);}
+ if(a==="complete"&&l){records[day]=done(day)?[false,false,false]:[true,true,true];save("checks");return render(true);}
  if(!l)return;
  const pair={line:l.pairs,chunk:l.chunks,example:l.focus,variation:l.focus,answer:l.questions}[a]?.[i];
  if(pair){const txt=a==="example"?pair[3]:a==="variation"?pair[4]:a==="answer"?pair[1]:pair[0];void playText(txt,a==="line"?i:-1);}
 }
 function onChange(e){
  if(e.target.matches("[data-week]")){week=Number(e.target.value);render();}
- if(e.target.matches("[data-speed]")){speed=Number(e.target.value);session?.setRate(speed);save();}
- if(e.target.matches("[data-check]")){const r=records[day]||[false,false,false];r[Number(e.target.dataset.check)]=e.target.checked;records[day]=r;save();render(true);}
+ if(e.target.matches("[data-speed]")){speed=Number(e.target.value);session?.setRate(speed);save("speed");}
+ if(e.target.matches("[data-check]")){const r=records[day]||[false,false,false];r[Number(e.target.dataset.check)]=e.target.checked;records[day]=r;save("check:"+day+":"+Number(e.target.dataset.check));render(true);}
 }
 function open(source){
- if(opened)return;trigger=source||document.activeElement;window.AITTS?.stop?.();window.speechSynthesis?.cancel?.();
+ if(opened)return;applyFields();queueCloud();trigger=source||document.activeElement;window.AITTS?.stop?.();window.speechSynthesis?.cancel?.();
  if(!root){root=document.createElement("dialog");root.id="dailyReading120Root";root.className="dr120";root.setAttribute("aria-label","120 Days of English");root.addEventListener("click",onClick);root.addEventListener("change",onChange);root.addEventListener("cancel",e=>{e.preventDefault();close();});document.body.appendChild(root);}
  opened=true;listing=false;tab="read";document.documentElement.classList.add("dr120-open");root.showModal();render();root.querySelector("[data-dr=close]")?.focus({preventScroll:true});
 }
@@ -135,8 +249,8 @@ function inject(){
  if(cards)launch(cards,"dailyReading120Library");
  else if(main&&/^#reading(?:$|[/?])/.test(location.hash))launch(main,"dailyReading120Reading");
 }
-function init(){inject();const main=document.getElementById("mainView");if(main){observer=new MutationObserver(inject);observer.observe(main,{childList:true});}}
+function init(){startCloud();inject();const main=document.getElementById("mainView");if(main){observer=new MutationObserver(inject);observer.observe(main,{childList:true});}}
  window.addEventListener("hashchange",()=>{if(opened)close();setTimeout(inject,0);});
- window.DailyReading120={open,close,getProgress:()=>({completed:totalDone(),available:lessons.size,total:D.topics.length})};
+ window.DailyReading120={open,close,getProgress:()=>({completed:totalDone(),available:lessons.size,total:D.topics.length}),getSyncStatus:()=>({signedIn:owner!=="guest",pending:Object.keys(pending).length,lastSyncAt:cloudAt,error:cloudError}),syncNow:syncCloud};
  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
 })();
