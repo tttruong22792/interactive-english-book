@@ -133,7 +133,7 @@ function ttsHash(text, language, voice) {
 await rm(dist, { recursive: true, force: true });
 await mkdir(dist, { recursive: true });
 
-for (const file of ["index.html", "styles.css", "app-shell-v53.css", "reading-studio.css", "easy-play-theme-v58.css", "study-plan-60.css", "daily-80-v60.css", "vocab-arcade.css", "book-2100.css", "book-2100-mobile.css", "book-2100-data.js", "book-2100-steps-03-06.js", "book-2100-steps-07-12.js", "book-2100-steps-13-18.js", "book-2100-steps-19-23.js", "book-2100-steps-24-29.js", "book-2100-steps-30-33.js", "book-2100-collocations-core.js", "book-2100-collocations-001-073.js", "book-2100-collocations-074-134.js", "book-2100-collocations-135-194.js", "book-2100-collocations-195-254.js", "book-2100-collocations-255-316.js", "book-2100-collocations-317-376.js", "book-2100-collocations-377-400.js", "book-2100-srs.js", "book-2100-cloud.js", "book-2100-deep-001-100.js","book-2100-deep-101-200.js","book-2100-deep-201-300.js","book-2100-deep-301-400.js","book-2100-grammar.js", "reading-background-audio.js", "book-2100-background.js", "book-2100-listening.js", "book-2100-listening.css", "pattern-80-round1-data.js", "pattern-80-listening.js", "pattern-80-listening.css", "pattern-80-hints.js", "pattern-80-cloud.js", "pattern-80-study.js", "pattern-80-study.css", "book-2100.js", "manifest.webmanifest", "sw.js"]) {
+for (const file of ["index.html", "daily-reading-120.css", "daily-reading-120-data.js", "daily-reading-120.js", "styles.css", "app-shell-v53.css", "reading-studio.css", "easy-play-theme-v58.css", "study-plan-60.css", "daily-80-v60.css", "vocab-arcade.css", "book-2100.css", "book-2100-mobile.css", "book-2100-data.js", "book-2100-steps-03-06.js", "book-2100-steps-07-12.js", "book-2100-steps-13-18.js", "book-2100-steps-19-23.js", "book-2100-steps-24-29.js", "book-2100-steps-30-33.js", "book-2100-collocations-core.js", "book-2100-collocations-001-073.js", "book-2100-collocations-074-134.js", "book-2100-collocations-135-194.js", "book-2100-collocations-195-254.js", "book-2100-collocations-255-316.js", "book-2100-collocations-317-376.js", "book-2100-collocations-377-400.js", "book-2100-srs.js", "book-2100-cloud.js", "book-2100-deep-001-100.js","book-2100-deep-101-200.js","book-2100-deep-201-300.js","book-2100-deep-301-400.js","book-2100-grammar.js", "reading-background-audio.js", "book-2100-background.js", "book-2100-listening.js", "book-2100-listening.css", "pattern-80-round1-data.js", "pattern-80-listening.js", "pattern-80-listening.css", "pattern-80-hints.js", "pattern-80-cloud.js", "pattern-80-study.js", "pattern-80-study.css", "book-2100.js", "manifest.webmanifest", "sw.js"]) {
   await copy(file);
 }
 
@@ -654,6 +654,28 @@ if (await exists(vietnameseDir)) {
     const content=group.map(item=>item.en.trim()).join(" ");
     if(group.length!==10||!content)throw Error("Invalid 80-pattern page "+page);
     addManifestAudio(content,"patterns-80-round1-study-page","patterns-80-page-"+page);
+  }
+}
+
+// Register precisely the published 120-day text, including complete native
+// MP3 passages for background listening and individual sentences/chunks.
+{
+  const c=vm.createContext({window:{}});
+  vm.runInContext(await readFile(join(root,"daily-reading-120-data.js"),"utf8"),c);
+  const data=c.window.DAILY_READING_120;
+  if(data.topics.length!==120||data.topics.some((t,i)=>t.day!==i+1))
+    throw new Error("120-day curriculum has invalid day numbering");
+  for(const lesson of data.lessons){
+    const id="daily-reading-120-day-"+lesson.day;
+    const passage=lesson.pairs.map(p=>p[0]).join(" ");
+    addManifestAudio(passage,"daily-reading-120-background-loop",id);
+    for(const [en] of lesson.pairs) addManifestAudio(en,"daily-reading-120-sentence",id);
+    for(const [en] of lesson.chunks) addManifestAudio(en,"daily-reading-120-chunk",id);
+    for(const p of lesson.focus){
+      addManifestAudio(p[3],"daily-reading-120-example",id);
+      addManifestAudio(p[4],"daily-reading-120-variation",id);
+    }
+    for(const q of lesson.questions) addManifestAudio(q[1],"daily-reading-120-answer",id);
   }
 }
 

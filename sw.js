@@ -1,4 +1,4 @@
-const APP_CACHE='language-studio-v144-pattern80-responsive-study';
+const APP_CACHE='language-studio-v145-daily-reading-120';
 const AUDIO_CACHE='language-studio-audio-v1';
 const CLOUD_AUDIO_PUBLIC_BASE='https://npkekrjzebsjfaizfcyb.supabase.co/storage/v1/object/public/language-studio-audio/tts/';
 const CLOUD_TTS_ENDPOINT='https://npkekrjzebsjfaizfcyb.supabase.co/functions/v1/language-studio-tts';
@@ -6,6 +6,9 @@ const CLOUD_TTS_ENDPOINT='https://npkekrjzebsjfaizfcyb.supabase.co/functions/v1/
 const ASSETS=[
   './',
   './index.html',
+  './daily-reading-120.css',
+  './daily-reading-120-data.js',
+  './daily-reading-120.js',
   './styles.css',
   './runtime.js',
   './runtime-20261110-background-rate-v83.js',
