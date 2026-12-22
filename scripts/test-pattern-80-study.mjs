@@ -200,7 +200,7 @@ assert.ok(page.indexOf('src="pattern-80-round1-data.js')<page.indexOf('src="patt
 assert.ok(page.indexOf('src="pattern-80-hints.js')<page.indexOf('src="pattern-80-study.js'));
 assert.ok(page.indexOf('src="book-2100-srs.js')<page.indexOf('src="pattern-80-study.js'));
 assert.ok(page.indexOf('src="pattern-80-cloud.js')<page.indexOf('src="pattern-80-study.js'));
-assert.ok(sw.includes("language-studio-v144-pattern80-responsive-study"));
+assert.ok(sw.includes("language-studio-v145-daily-reading-120"));
 assert.ok(source["pattern-80-study.js"].includes("pattern80BookLaunch"),
  "New Book 80 card must be separate from old lesson reference and listening library");
 assert.ok(source["pattern-80-study.js"].includes("pattern80BookSidebarLaunch"));
