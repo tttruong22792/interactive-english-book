@@ -75,3 +75,12 @@ html.dr120-open{overflow:hidden}
 
 #dailyReading120Root .dr120-player .dr120-icon:disabled{opacity:.38;cursor:default}
 #dailyReading120Root .dr120-status{min-height:15px}
+
+/* Daily source vocabulary and compact five-tab lesson navigation. */
+#dailyReading120Root .dr120-tabs button{font-size:clamp(11px,2.7vw,14px);white-space:normal;line-height:1.2}
+#dailyReading120Root .dr120-vocab-card{padding:12px 0;border-bottom:1px solid var(--dr120-line)}
+#dailyReading120Root .dr120-vocab-card:last-child{border-bottom:0}
+#dailyReading120Root .dr120-vocab-main{display:flex;align-items:center;gap:10px}
+#dailyReading120Root .dr120-vocab-card details{margin:6px 0 0;padding:4px 0;border:0}
+#dailyReading120Root .dr120-vocab-card summary{color:var(--dr120-muted);font-size:13px}
+#dailyReading120Root .dr120-review>summary{color:var(--dr120-accent)}

@@ -1,0 +1,10 @@
+{
+  "days": 120,
+  "sentences": 614,
+  "chunks": 374,
+  "patternIdsInPassages": 80,
+  "sourceVocabularyIdsInDailyLists": 2100,
+  "exactFormIdHitsInPassagesUnverifiedSense": 740,
+  "reviewPatternCards": 206,
+  "note": "Exact-form matches are an approximate lexical audit only, not evidence of intended meaning. All 2100 IDs are in daily vocabulary lists and scheduled reviews, not all in the short passages."
+}

@@ -665,6 +665,14 @@ if (await exists(vietnameseDir)) {
   const data=c.window.DAILY_READING_120;
   if(data.topics.length!==120||data.topics.some((t,i)=>t.day!==i+1))
     throw new Error("120-day curriculum has invalid day numbering");
+  if(data.lessons.length!==120||data.lessons.some((l,i)=>l.day!==i+1))throw Error("All 120 lessons must be authored in sequence");
+  if(data.words.length!==2100||new Set(data.words.map(w=>w.id)).size!==2100)throw Error("Missing source vocabulary IDs");
+  const knownPatterns=new Set(data.lessons.flatMap(l=>l.focus.map(p=>p[0])));
+  if(knownPatterns.size!==80||Array.from({length:80},(_,i)=>i+1).some(i=>!knownPatterns.has(i)))throw Error("Missing source pattern IDs");
+  for(const w of data.words){
+    addManifestAudio(w.en,"daily-reading-120-vocabulary","daily-reading-120-day-"+w.day);
+    addManifestAudio(w.example,"daily-reading-120-vocabulary-example","daily-reading-120-day-"+w.day);
+  }
   for(const lesson of data.lessons){
     const id="daily-reading-120-day-"+lesson.day;
     const passage=lesson.pairs.map(p=>p[0]).join(" ");

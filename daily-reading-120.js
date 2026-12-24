@@ -4,6 +4,22 @@ const D=window.DAILY_READING_120;
 if(!D||window.DailyReading120)return;
 const KEY="languageStudio:dailyReading120:v1";
 const lessons=new Map(D.lessons.map(l=>[l.day,l]));
+const vocabById=new Map((D.words||[]).map(w=>[w.id,w]));
+const dailyWords=n=>(D.words||[]).filter(w=>w.day===n);
+const reviewWords=n=>(D.words||[]).filter(w=>w.review.includes(n));
+function vocabCard(w){
+ const ex=typeof w.example==="string"?w.example:"";
+ return '<article class="dr120-vocab-card"><div class="dr120-vocab-main"><div class="dr120-line-text"><span class="dr120-kicker">#'+String(w.id).padStart(4,"0")+'</span>'+bilingual([w.en,w.vi])+'</div>'+speakBtn("word:"+w.id,"Nghe từ "+w.id)+'</div>'+(mode!=="vi"&&ex?'<details><summary>Ví dụ trong tài liệu gốc</summary><div class="dr120-example"><div lang="en">'+esc(ex)+'</div>'+speakBtn("wordexample:"+w.id,"Nghe ví dụ của từ")+'</div></details>':"")+'</article>';
+}
+function vocabularyPanel(n){
+ const fresh=dailyWords(n),review=reviewWords(n);
+ return '<div class="dr120-panel"><h2>Từ mới hôm nay · '+fresh.length+'</h2><p>Từ nguồn 2.100 ID, theo đúng lịch phân bổ. Học thêm ngoài đoạn văn để không phải nhồi từ vào bài nói.</p>'+fresh.map(vocabCard).join("")+'</div><details class="dr120-panel dr120-review"><summary>Ôn theo lịch · '+review.length+' từ</summary><p>Ôn nhận biết các từ đến hạn; chọn từ khó để đặt câu.</p>'+review.map(vocabCard).join("")+'</details>';
+}
+function reviewPatternPanel(l){
+ const rev=l.reviewFocus||[];
+ if(!rev.length)return "";
+ return '<details class="dr120-panel dr120-review"><summary>Mẫu câu ôn theo lịch · '+rev.length+'</summary>'+rev.map((p,i)=>'<article class="dr120-vocab-card"><span class="dr120-kicker">Mẫu '+String(p[0]).padStart(2,"0")+' · Bài '+p[4]+'</span><h2>'+esc(p[1])+'</h2><p>'+esc(p[2])+'</p><div class="dr120-example"><div lang="en">'+esc(p[3])+'</div>'+speakBtn("reviewexample:"+i,"Nghe câu ôn")+'</div></article>').join("")+'</details>';
+}
 const checks=["Đọc hiểu toàn bài","Nghe và đọc theo","Tự nói lại không nhìn"];
 const esc=x=>String(x??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
 let saved={};try{saved=JSON.parse(localStorage.getItem(KEY)||"{}")||{};}catch(_){}
@@ -268,11 +284,12 @@ function render(keep=false){
   body='<div class="dr120-days-strip">'+days.map(n=>btn("day:"+n,(done(n)?svg("check"):"")+n,"dr120-daychip"+(n===day?" selected":""),'aria-label="Ngày '+n+'" aria-pressed="'+(n===day)+'"')).join("")+'</div><div class="dr120-heading"><div class="dr120-kicker">NGÀY '+String(day).padStart(2,"0")+' / 120</div><h1>'+esc(t.en)+'</h1><p>'+esc(t.vi)+'</p></div>';
   if(!l){body+='<div class="dr120-panel"><h2>Bài đọc chưa được biên soạn</h2><p>Nội dung dự kiến: '+esc(t.goal)+'</p><p>Mẫu câu ôn lại: '+esc(t.reviewPatterns||"—")+'</p><p>Từ khóa ôn tập: '+esc(t.reviewWords||"—")+'</p></div>';footer=btn("list","Xem lộ trình","dr120-primary");}
   else{
-   body+='<div class="dr120-tabs" role="group" aria-label="Nội dung">'+[["read","Bài đọc"],["chunks","Cụm từ"],["patterns","Mẫu câu"],["practice","Tự nói"]].map(([v,s])=>btn("tab:"+v,s,tab===v?"selected":"",'aria-pressed="'+(tab===v)+'"')).join("")+'</div>';
-   if(tab==="read"||tab==="chunks")body+='<div class="dr120-mode"><div>'+[["both","Song ngữ"],["en","EN"],["vi","VI"]].map(([v,s])=>btn("mode:"+v,s,mode===v?"selected":"",'aria-pressed="'+(mode===v)+'"')).join("")+'</div><span>'+(tab==="read"?l.pairs.length+" câu":l.chunks.length+" cụm")+'</span></div>';
+   body+='<div class="dr120-tabs" role="group" aria-label="Nội dung">'+[["read","Bài đọc"],["chunks","Cụm từ"],["vocab","Từ vựng"],["patterns","Mẫu câu"],["practice","Tự nói"]].map(([v,s])=>btn("tab:"+v,s,tab===v?"selected":"",'aria-pressed="'+(tab===v)+'"')).join("")+'</div>';
+   if(tab==="read"||tab==="chunks"||tab==="vocab")body+='<div class="dr120-mode"><div>'+[["both","Song ngữ"],["en","EN"],["vi","VI"]].map(([v,s])=>btn("mode:"+v,s,mode===v?"selected":"",'aria-pressed="'+(mode===v)+'"')).join("")+'</div><span>'+(tab==="read"?l.pairs.length+" câu":tab==="vocab"?dailyWords(day).length+" từ":l.chunks.length+" cụm")+'</span></div>';
    if(tab==="read")body+='<div class="dr120-panel dr120-sentences">'+l.pairs.map((p,i)=>'<div class="dr120-line" data-line="'+i+'"><div class="dr120-line-text">'+bilingual(p)+'</div>'+speakBtn("line:"+i,"Nghe câu "+(i+1))+'</div>').join("")+'</div>';
    if(tab==="chunks")body+='<div class="dr120-panel dr120-sentences">'+l.chunks.map((p,i)=>'<div class="dr120-line"><div class="dr120-line-text">'+bilingual(p)+'</div>'+speakBtn("chunk:"+i,"Nghe cụm từ "+(i+1))+'</div>').join("")+'</div>';
-   if(tab==="patterns")body+='<div class="dr120-patterns">'+l.focus.map((p,i)=>'<article class="dr120-panel"><span class="dr120-kicker">Mẫu '+String(p[0]).padStart(2,"0")+' / 80</span><h2>'+esc(p[1])+'</h2><p>'+esc(p[2])+'</p><div class="dr120-example"><div lang="en">'+esc(p[3])+'</div>'+speakBtn("example:"+i,"Nghe ví dụ")+'</div><div class="dr120-example"><div lang="en">'+esc(p[4])+'</div>'+speakBtn("variation:"+i,"Nghe câu biến đổi")+'</div></article>').join("")+'</div>';
+   if(tab==="vocab")body+=vocabularyPanel(day);
+   if(tab==="patterns")body+='<div class="dr120-patterns">'+l.focus.map((p,i)=>'<article class="dr120-panel"><span class="dr120-kicker">Mẫu '+String(p[0]).padStart(2,"0")+' / 80</span><h2>'+esc(p[1])+'</h2><p>'+esc(p[2])+'</p><div class="dr120-example"><div lang="en">'+esc(p[3])+'</div>'+speakBtn("example:"+i,"Nghe ví dụ")+'</div>'+(p[4]?'<div class="dr120-example"><div lang="en">'+esc(p[4])+'</div>'+speakBtn("variation:"+i,"Nghe câu biến đổi")+'</div>':"")+'</article>').join("")+'</div>'+reviewPatternPanel(l);
    if(tab==="practice")body+='<div class="dr120-panel"><h2>Tự trả lời thành tiếng</h2>'+l.questions.map((q,i)=>'<details><summary lang="en">'+esc(q[0])+'</summary><div class="dr120-example"><div lang="en">'+esc(q[1])+'</div>'+speakBtn("answer:"+i,"Nghe câu trả lời")+'</div></details>').join("")+'<h2>Thử thách 30 giây</h2><p>'+esc(l.challenge)+'</p></div>';
    body+='<div class="dr120-panel dr120-checks"><h2>Mục tiêu hôm nay <small>'+checks.filter((_,i)=>records[day]?.[i]).length+'/3</small></h2>'+checks.map((s,i)=>'<label><input type="checkbox" data-check="'+i+'" '+(records[day]?.[i]?"checked":"")+'> '+s+'</label>').join("")+'</div>';
    footer='<div class="dr120-player">'+btn("play",svg("play")+"Nghe cả bài","dr120-primary")+btn("stop",svg("stop"),"dr120-icon",'aria-label="Dừng phát" title="Dừng phát"')+btn("loop",svg("repeat"),"dr120-icon"+(loop?" selected":""),'aria-pressed="'+loop+'" aria-label="Lặp câu hoặc cả bài đang nghe" title="Lặp câu hoặc cả bài đang nghe"')+'<select data-speed aria-label="Tốc độ đọc">'+[.6,.7,.8,.9,1].map(n=>'<option value="'+n+'" '+(speed===n?"selected":"")+'>'+n.toFixed(1)+'×</option>').join("")+'</select></div><div class="dr120-status" role="status"></div><div class="dr120-bottom">'+btn("prev",svg("prev"),"dr120-icon",day===1?'disabled aria-label="Ngày trước"':'aria-label="Ngày trước"')+btn("complete",done(day)?svg("check")+"Đã hoàn thành":"Hoàn thành ngày "+day,"dr120-complete"+(done(day)?" finished":""),'aria-pressed="'+done(day)+'"')+btn("next",svg("next"),"dr120-icon",'aria-label="Ngày tiếp"')+'</div>';
@@ -298,6 +315,8 @@ function onClick(e){
  if(a==="loop"){loop=!loop;session?.setLoop(loop);save("loop");return render(true);}
  if(a==="complete"&&l){records[day]=done(day)?[false,false,false]:[true,true,true];save("checks");return render(true);}
  if(!l)return;
+ if(a==="word"||a==="wordexample"){const w=vocabById.get(i);if(w){const text=a==="word"?w.en:w.example;if(typeof text==="string"&&text.trim())void playText(text);}return;}
+ if(a==="reviewexample"){const p=l.reviewFocus?.[i];if(p?.[3])void playText(p[3]);return;}
  const pair={line:l.pairs,chunk:l.chunks,example:l.focus,variation:l.focus,answer:l.questions}[a]?.[i];
  if(pair){const txt=a==="example"?pair[3]:a==="variation"?pair[4]:a==="answer"?pair[1]:pair[0];void playText(txt,a==="line"?i:-1);}
 }
