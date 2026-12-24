@@ -72,3 +72,6 @@ html.dr120-open{overflow:hidden}
 .dr120-launch-icon svg{width:24px;height:24px}
 #dailyReading120Reading{width:100%;margin:12px 0}
 @media(max-width:360px){#dailyReading120Root .dr120-content{padding:12px 10px}#dailyReading120Root .dr120-footer{padding-left:10px;padding-right:10px}#dailyReading120Root .dr120-player{gap:5px}#dailyReading120Root .dr120-player .dr120-icon{width:36px;height:40px}#dailyReading120Root .dr120-player select{padding:0 3px}#dailyReading120Root .dr120-primary{font-size:13px}}
+
+#dailyReading120Root .dr120-player .dr120-icon:disabled{opacity:.38;cursor:default}
+#dailyReading120Root .dr120-status{min-height:15px}

@@ -8,7 +8,7 @@ const checks=["Đọc hiểu toàn bài","Nghe và đọc theo","Tự nói lại
 const esc=x=>String(x??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
 let saved={};try{saved=JSON.parse(localStorage.getItem(KEY)||"{}")||{};}catch(_){}
 let day=Number.isInteger(saved.day)&&saved.day>=1&&saved.day<=D.topics.length?saved.day:1, mode=["both","en","vi"].includes(saved.mode)?saved.mode:"both", speed=[.6,.7,.8,.9,1].includes(saved.speed)?saved.speed:.8, loop=saved.loop!==false, records=saved.records&&typeof saved.records==="object"?saved.records:{};
-let root, trigger, opened=false, tab="read", listing=false, week=1, active=-1, epoch=0, session=null, audioKind="", audioState="", message="", observer;
+let root, trigger, opened=false, tab="read", listing=false, week=1, active=-1, epoch=0, session=null, audioKind="", audioState="", audioScope="", message="", observer, wholeCache=null, wholeAbort=null;
 const urls=new Map();
 const done=n=>checks.every((_,i)=>records[n]?.[i]===true);
 const totalDone=()=>D.lessons.filter(l=>done(l.day)).length;
@@ -134,15 +134,17 @@ const bilingual=(p)=> (mode!=="vi"?'<div class="dr120-en" lang="en">'+esc(p[0])+
 function updateAudio(){
  if(!root||!opened)return;
  const b=root.querySelector("[data-dr=play]"), status=root.querySelector(".dr120-status");
- if(b){b.innerHTML=svg(audioState==="playing"?"pause":"play")+ (audioState==="playing"?"Tạm dừng":audioState==="loading"?"Đang tải…":audioState==="paused"?"Tiếp tục":"Nghe cả bài");b.disabled=audioState==="loading";}
- if(status)status.textContent=message || (audioState==="playing"?"Đang phát":audioState==="paused"?"Đã tạm dừng":"");
+ const whole=audioScope==="whole", stopButton=root.querySelector("[data-dr=stop]");
+ if(b){b.innerHTML=svg(whole&&audioState==="playing"?"pause":"play")+(whole&&audioState==="playing"?"Tạm dừng":whole&&audioState==="loading"?"Đang chuẩn bị…":whole&&audioState==="paused"?"Tiếp tục cả bài":"Nghe cả bài");b.disabled=whole&&audioState==="loading";}
+ if(stopButton){stopButton.disabled=!audioState;stopButton.title=audioState?"Dừng phát":"Chưa có âm thanh đang phát";}
+ if(status)status.textContent=message || (audioState==="playing"?(whole?"Đang nghe cả bài":active>=0?"Đang nghe câu "+(active+1):"Đang nghe"):audioState==="paused"?(whole?"Đã tạm dừng cả bài":"Đã tạm dừng"):"");
  root.querySelectorAll("[data-line]").forEach(el=>el.classList.toggle("dr120-speaking",Number(el.dataset.line)===active&&!!audioState));
 }
 function stop(clear=true){
- epoch++;if(session){session.stop();session=null;}
+ epoch++;if(wholeAbort){wholeAbort.abort();wholeAbort=null;}if(session){session.stop();session=null;}
  if(audioKind==="ai")window.AITTS?.stop?.();
  if(audioKind==="browser")window.speechSynthesis?.cancel?.();
- audioKind="";audioState="";active=-1;if(clear)message="";updateAudio();
+ audioKind="";audioState="";audioScope="";active=-1;if(clear)message="";updateAudio();
 }
 function browserSpeak(text,id,repeat,token){
  if(token!==epoch||!opened)return;
@@ -153,30 +155,104 @@ function browserSpeak(text,id,repeat,token){
  utter.onerror=()=>{if(token!==epoch)return;audioState="";active=-1;message="Không phát được. Hãy bấm nghe lại.";updateAudio();};
  window.speechSynthesis.speak(utter);
 }
-async function playText(text,id=-1,whole=false){
- stop();const token=epoch;active=id;audioState="loading";message="Đang chuẩn bị âm thanh…";updateAudio();
- if((whole||id>=0)&&window.ReadingBackgroundAudio?.create&&window.AITTS?.prepareAudioUrl){
+async function playText(text,id=-1){
+ stop();const token=epoch;audioScope="single";active=id;audioState="loading";message="Đang chuẩn bị âm thanh…";updateAudio();
+ if(id>=0&&window.ReadingBackgroundAudio?.create&&window.AITTS?.prepareAudioUrl){
   try{
    let url=urls.get(text);
    if(!url){url=await window.AITTS.prepareAudioUrl(text,{language:"en-US",voice:"marin"});urls.set(text,url);}
    if(token!==epoch||!opened)return;
-   session=window.ReadingBackgroundAudio.create({text,title:"Day "+day+" · "+D.topics[day-1].en,artist:"Language Studio · 120 Days of English",rate:speed,loop:loop&&(whole||id>=0),audioUrl:url,
+   session=window.ReadingBackgroundAudio.create({text,title:"Day "+day+" · "+D.topics[day-1].en,artist:"Language Studio · 120 Days of English",rate:speed,loop:loop&&id>=0,audioUrl:url,
      onState:s=>{if(token!==epoch)return;audioState=s;message="";updateAudio();},
-     onEnded:()=>{if(token!==epoch)return;audioState="";active=-1;message="Đã nghe hết bài.";updateAudio();},
+     onEnded:()=>{if(token!==epoch)return;stop(false);message=id>=0?"Đã nghe hết câu "+(id+1)+".":"Đã nghe xong.";updateAudio();},
      onError:e=>{if(token!==epoch)return;if(e?.name==="NotAllowedError"){audioState="paused";message="Bản đọc đã sẵn sàng. Bấm nghe lại.";updateAudio();return;}if(session){session.stop();session=null;}urls.delete(text);browserSpeak(text,id,true,token);}
    });
    if(session){audioKind="media";session.play();return;}
   }catch(e){if(token!==epoch)return;}
- }else if(!whole&&window.AITTS?.speak){
+ }else if(window.AITTS?.speak){
   try{audioKind="ai";audioState="playing";message="";updateAudio();await window.AITTS.speak(text,{language:"en-US",rate:speed});if(token!==epoch)return;audioKind="";audioState="";active=-1;updateAudio();return;}catch(e){if(token!==epoch)return;}
  }
- browserSpeak(text,id,whole||id>=0,token);
+ browserSpeak(text,id,id>=0,token);
+}
+// Join existing sentence recordings locally, not via a novel passage TTS hash.
+// OfflineAudioContext decodes/resamples MP3 to PCM; one WAV media source keeps
+// continuous playback independent of JavaScript timers while the screen locks.
+function waveFromSentences(buffers,rate){
+ const gap=Math.round(rate*.22), count=buffers.reduce((n,b)=>n+b.length,0)+gap*Math.max(0,buffers.length-1);
+ const bytes=new ArrayBuffer(44+count*2), view=new DataView(bytes);
+ const tag=(offset,v)=>{for(let i=0;i<v.length;i++)view.setUint8(offset+i,v.charCodeAt(i));};
+ tag(0,"RIFF");view.setUint32(4,bytes.byteLength-8,true);tag(8,"WAVE");tag(12,"fmt ");
+ view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);
+ view.setUint32(24,rate,true);view.setUint32(28,rate*2,true);view.setUint16(32,2,true);view.setUint16(34,16,true);
+ tag(36,"data");view.setUint32(40,count*2,true);
+ let at=44;
+ for(const b of buffers){
+  const channels=Array.from({length:b.numberOfChannels},(_,i)=>b.getChannelData(i));
+  for(let i=0;i<b.length;i++){let x=0;for(const c of channels)x+=c[i];x=Math.max(-1,Math.min(1,x/channels.length));view.setInt16(at,x<0?x*32768:x*32767,true);at+=2;}
+  at+=gap*2;
+ }
+ return new Blob([bytes],{type:"audio/wav"});
+}
+async function prepareWhole(l,token,signal){
+ const texts=l.pairs.map(p=>p[0]),key=JSON.stringify(texts);
+ if(wholeCache?.key===key)return wholeCache.url;
+ const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+ if(!Offline||!window.AITTS?.prepareAudioUrl)throw Error("Không thể ghép bản đọc trên trình duyệt này.");
+ const ctx=new Offline(1,1,24000),buffers=[];
+ for(let i=0;i<texts.length;i++){
+  if(token!==epoch||signal.aborted)throw Error("Stopped");
+  message="Đang chuẩn bị câu "+(i+1)+"/"+texts.length+"…";updateAudio();
+  const text=texts[i];
+  // Same hash, voice and language as the individual sentence buttons.
+  let url=urls.get(text)||await window.AITTS.prepareAudioUrl(text,{language:"en-US",voice:"marin"});
+  if(token!==epoch||signal.aborted)throw Error("Stopped");
+  let res=await fetch(url,{cache:"force-cache",signal});
+  if(!res.ok&&urls.has(text)){
+   urls.delete(text);url=await window.AITTS.prepareAudioUrl(text,{language:"en-US",voice:"marin"});
+   if(token!==epoch||signal.aborted)throw Error("Stopped");
+   res=await fetch(url,{cache:"force-cache",signal});
+  }
+  if(!res.ok)throw Error("Câu "+(i+1)+" chưa tải được.");
+  const raw=await res.arrayBuffer();
+  const decoded=await ctx.decodeAudioData(raw);
+  if(!decoded.length||decoded.sampleRate!==24000)throw Error("Định dạng âm thanh không tương thích.");
+  if(token!==epoch||signal.aborted)throw Error("Stopped");
+  urls.set(text,url);buffers.push(decoded);
+ }
+ const joined=waveFromSentences(buffers,24000);
+ if(token!==epoch||signal.aborted)throw Error("Stopped");
+ if(wholeCache)URL.revokeObjectURL(wholeCache.url);
+ const url=URL.createObjectURL(joined);wholeCache={key,url};return url;
+}
+async function playWhole(l){
+ stop();const token=epoch, controller=new AbortController();wholeAbort=controller;
+ audioScope="whole";audioState="loading";message="Đang chuẩn bị các câu đã lưu…";updateAudio();
+ try{
+  const url=await prepareWhole(l,token,controller.signal);
+  if(token!==epoch||!opened)return;
+  session=window.ReadingBackgroundAudio?.create({
+   text:l.pairs.map(p=>p[0]).join(" "),title:"Day "+day+" · "+D.topics[day-1].en,
+   artist:"Language Studio · 120 Days of English",rate:speed,loop,audioUrl:url,
+   onState:s=>{if(token!==epoch)return;audioState=s;message="";updateAudio();},
+   onEnded:()=>{if(token!==epoch)return;stop(false);message="Đã nghe hết bài.";updateAudio();},
+   onError:e=>{if(token!==epoch)return;if(e?.name==="NotAllowedError"){audioState="paused";message="Bản đọc đã sẵn sàng. Bấm Tiếp tục cả bài.";updateAudio();return;}stop(false);message="Không phát được cả bài. Hãy thử lại.";updateAudio();}
+  });
+  if(!session)throw Error("Không có trình phát âm thanh.");
+  audioKind="media";session.play();
+ }catch(e){
+  if(token!==epoch)return;
+  stop(false);message="Chưa chuẩn bị xong cả bài. "+(e?.message||"Hãy thử lại.")+" Bấm Nghe cả bài để thử lại.";updateAudio();
+ }finally{if(wholeAbort===controller)wholeAbort=null;}
 }
 function wholePlay(){
  const l=lessons.get(day);if(!l)return;
- if(audioState==="playing"){if(session){session.pause();return;}stop();return;}
- if(session&&audioState!=="loading"){session.resume();return;}
- void playText(l.pairs.map(p=>p[0]).join(" "),-1,true);
+ // The footer always controls the whole lesson, not an active single sentence.
+ if(audioScope==="whole"){
+  if(audioState==="loading")return;
+  if(audioState==="playing"&&session){session.pause();return;}
+  if(audioState==="paused"&&session){session.resume();return;}
+ }
+ void playWhole(l);
 }
 function render(keep=false){
  if(!opened)return;
@@ -218,7 +294,7 @@ function onClick(e){
  if(a==="tab"){tab=v;return render();}
  if(a==="mode"){mode=v;save("mode");return render(true);}
  if(a==="play")return wholePlay();
- if(a==="stop")return stop();
+ if(a==="stop"){stop(false);message="Đã dừng phát.";return updateAudio();}
  if(a==="loop"){loop=!loop;session?.setLoop(loop);save("loop");return render(true);}
  if(a==="complete"&&l){records[day]=done(day)?[false,false,false]:[true,true,true];save("checks");return render(true);}
  if(!l)return;

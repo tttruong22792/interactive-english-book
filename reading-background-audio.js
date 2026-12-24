@@ -108,13 +108,14 @@ function create(config){
  action("seekforward",detail=>seek(audio.currentTime+(Number(detail.seekOffset)||10)));
  action("previoustrack",restart);
  action("nexttrack",()=>seek(Number.isFinite(audio.duration)?audio.duration:audio.currentTime));
+ // Use the prepared local blob directly, without constructing a passage TTS
+ // hash. Other readers keep their verified Storage or service-worker URL.
  let url;
- try{url=window.AITTS.staticAudioUrl(text,"en-US","marin");}
- catch(error){cleanup();throw error;}
- // Book 2100 may pass the verified Storage MP3 URL directly.
- // For other reading lessons preserve the existing service-worker path.
- audio.src=typeof config.audioUrl==="string"&&/^https:\/\//.test(config.audioUrl)
-   ?config.audioUrl : url;
+ try{
+  url=typeof config.audioUrl==="string"&&/^(?:https:\/\/|blob:)/.test(config.audioUrl)
+   ?config.audioUrl : window.AITTS.staticAudioUrl(text,"en-US","marin");
+ }catch(error){cleanup();throw error;}
+ audio.src=url;
  return {
   play:resume,pause,resume,restart,stop:cleanup,
   isActive:()=>active,isPlaying:()=>active&&!audio.paused,
